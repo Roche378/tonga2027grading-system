@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grading System</title>
+<style>
+  :root {
+    --bg: #24eeb1; --card: #ffffff; --ink: #14323a; --muted: #03446e;
+    --line: #91d317; --accent: #14c8d8; --warn: #b3261e; --ok: #1fa74e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  p.sub { margin: 0 0 24px; color: var(--muted); }
+  section { background: var(--card); border: 1px solid var(--line);
+    border-radius: 10px; padding: 18px; margin-bottom: 18px; }
+  h2 { font-size: 1.1rem; margin: 0 0 12px; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4px; }
+  input { width: 100%; padding: 9px 10px; border: 1px solid var(--line);
+    border-radius: 6px; font: inherit; color: var(--ink); background: #fff; }
+  input:focus-visible, button:focus-visible { outline: 3px solid #7cc4cb; outline-offset: 1px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+  button { font: inherit; padding: 9px 16px; border-radius: 6px; cursor: pointer;
+    border: 1px solid var(--accent); background: var(--accent); color: #fff; }
+  button.ghost { background: #fff; color: var(--accent); }
+  button.del { padding: 4px 10px; border-color: var(--warn); background: #fff; color: var(--warn); }
+  #msg { color: var(--warn); font-size: .9rem; }
+  .stats { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+  .stat { border-left: 4px solid var(--accent); padding: 2px 12px; }
+  .stat b { display: block; font-size: 1.5rem; }
+  .stat span { color: var(--muted); font-size: .85rem; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; min-width: 640px; }
+  th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { font-size: .85rem; color: var(--muted); font-weight: 600; }
+  .grade { font-weight: 700; }
+  .pass { color: var(--ok); } .fail { color: var(--warn); }
+  .empty { color: var(--muted); padding: 12px 0; }
+  table.scale { min-width: 0; max-width: 420px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tonga Boys Grading System</h1>
+  <p class="sub">Enter a student’s marks out of 100. Totals, averages, grades and class positions are worked out automatically.</p>
+  <p class="sub">post mock results</p>
+
+  <section>
+    <h2>Add student</h2>
+    <div class="grid" id="fields"></div>
+    <div class="row">
+      <button id="add">Add student</button>
+      <button class="ghost" id="clear">Clear all</button>
+      <span id="msg" role="alert"></span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Class summary</h2>
+    <div class="stats" id="stats"></div>
+  </section>
+
+  <section>
+    <h2>Results</h2>
+    <div class="scroll"><table id="results"></table></div>
+  </section>
+
+  <section>
+    <h2>Grade scale</h2>
+    <table class="scale" id="scale"></table>
+  </section>
+</main>
+
+<script>
+const SUBJECTS = ["Computer Studies", "Mathematics", "English", "Kiswahili","Chemistry","Biology","Physics","History"];
+const PASS_MARK = 40;
+const SCALE = [            // min average, grade, remark
+  { min: 80, grade: "A", remark: "Excellent" },
+  { min: 70, grade: "B", remark: "Very good" },
+  { min: 60, grade: "C", remark: "Good" },
+  { min: 50, grade: "D", remark: "Fair" },
+  { min: 40, grade: "E", remark: "Pass" },
+  { min: 0,  grade: "F", remark: "Fail" }
+];
+// ---------------------------------------------------------------
+
+const KEY = "grading-system-students";
+let students = load();
+
+const $ = id => document.getElementById(id);
+
+function load() {
+  try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; }
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(students)); } catch (e) { /* storage unavailable */ }
+}
+
+function gradeFor(avg) {
+  return SCALE.find(s => avg >= s.min);
+}
+
+function buildForm() {
+  let html = `<div><label for="name">Student name</label><input id="name" type="text" autocomplete="off"></div>`;
+  SUBJECTS.forEach((s, i) => {
+    html += `<div><label for="m${i}">${s}</label><input id="m${i}" type="number" min="0" max="100" inputmode="decimal"></div>`;
+  });
+  $("fields").innerHTML = html;
+  $("scale").innerHTML =
+    `<tr><th>Average</th><th>Grade</th><th>Remark</th></tr>` +
+    SCALE.map((s, i) => {
+      const top = i === 0 ? 100 : SCALE[i - 1].min - 1;
+      return `<tr><td>${s.min} – ${top}</td><td class="grade">${s.grade}</td><td>${s.remark}</td></tr>`;
+    }).join("");
+}
+
+function addStudent() {
+  const msg = $("msg");
+  msg.textContent = "";
+  const name = $("name").value.trim();
+  if (!name) { msg.textContent = "Enter the student’s name."; return; }
+
+  const marks = [];
+  for (let i = 0; i < SUBJECTS.length; i++) {
+    const raw = $("m" + i).value;
+    const v = parseFloat(raw);
+    if (raw === "" || isNaN(v) || v < 0 || v > 100) {
+      msg.textContent = `Enter a mark from 0 to 100 for ${SUBJECTS[i]}.`;
+      $("m" + i).focus();
+      return;
+    }
+    marks.push(v);
+  }
+  students.push({ name, marks });
+  save();
+  $("name").value = "";
+  SUBJECTS.forEach((_, i) => $("m" + i).value = "");
+  $("name").focus();
+  render();
+}
+
+function render() {
+  const rows = students.map((s, idx) => {
+    const total = s.marks.reduce((a, b) => a + b, 0);
+    const avg = total / s.marks.length;
+    const g = gradeFor(avg);
+    return { idx, name: s.name, marks: s.marks, total, avg, g };
+  }).sort((a, b) => b.avg - a.avg);
+
+  // positions (ties share a position)
+  rows.forEach((r, i) => {
+    r.pos = i > 0 && r.avg === rows[i - 1].avg ? rows[i - 1].pos : i + 1;
+  });
+
+  // summary
+  if (rows.length) {
+    const mean = rows.reduce((a, r) => a + r.avg, 0) / rows.length;
+    const passed = rows.filter(r => r.avg >= PASS_MARK).length;
+    $("stats").innerHTML =
+      stat(rows.length, "Students") +
+      stat(mean.toFixed(1), "Class average") +
+      stat(`${rows[0].name} (${rows[0].avg.toFixed(1)})`, "Top student") +
+      stat(`${Math.round(passed / rows.length * 100)}%`, "Pass rate");
+  } else {
+    $("stats").innerHTML = `<div class="empty">No students yet. Add one above to see the summary.</div>`;
+  }
+
+  // table
+  if (!rows.length) {
+    $("results").innerHTML = `<tr><td class="empty">No results yet.</td></tr>`;
+    return;
+  }
+  $("results").innerHTML =
+    `<tr><th>Pos</th><th>Name</th>${SUBJECTS.map(s => `<th>${s}</th>`).join("")}` +
+    `<th>Total</th><th>Average</th><th>Grade</th><th>Remark</th><th></th></tr>` +
+    rows.map(r => `<tr>
+      <td>${r.pos}</td><td>${esc(r.name)}</td>
+      ${r.marks.map(m => `<td>${m}</td>`).join("")}
+      <td>${r.total}</td><td>${r.avg.toFixed(1)}</td>
+      <td class="grade ${r.avg >= PASS_MARK ? "pass" : "fail"}">${r.g.grade}</td>
+      <td>${r.g.remark}</td>
+      <td><button class="del" onclick="removeStudent(${r.idx})" aria-label="Delete ${esc(r.name)}">Delete</button></td>
+    </tr>`).join("");
+}
+
+function stat(value, label) {
+  return `<div class="stat"><b>${value}</b><span>${label}</span></div>`;
+}
+function esc(t) {
+  return t.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function removeStudent(i) {
+  students.splice(i, 1);
+  save();
+  render();
+}
+
+$("add").addEventListener("click", addStudent);
+$("clear").addEventListener("click", () => {
+  if (students.length && confirm("Delete all students?")) { students = []; save(); render(); }
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target.tagName === "INPUT") addStudent();
+});
+
+buildForm();
+render();
+</script>
+</body>
+</html>
